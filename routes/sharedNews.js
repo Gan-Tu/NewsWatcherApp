@@ -1,9 +1,10 @@
+const runQuery = require('../runQuery');
 /** A node module for shared news stories management. */
 
 var express = require('express');
 var joi = require('joi'); // data validation
 var authHelper = require('./authHelper');
-var ObjectID = require('mongodb').ObjectID;
+const { ObjectId } = require('mongodb');
 var schema = require('./schema');
 
 var router = express.Router();
@@ -22,19 +23,19 @@ router.post('/', authHelper.checkAuth, function(req, res, next) {
         // check our shared story limit
         // [DANGER] this method is not race-condition safe, but MongoDB
         // free tier doesn't support $where clause
-        req.db.collection.count({
+        runQuery(() => req.db.collection.countDocuments({
             type: "SHAREDSTORY_TYPE",
-        }, function(err, count) {
+        }), function(err, count) {
             if (err) {
                 return next(err);
             } else if (count > MAX_SHARED_STORIES) {
                 return next(new Error("Shared story limit reached"));
             }
             // make sure the story is not already shared
-            req.db.collection.count({
+            runQuery(() => req.db.collection.countDocuments({
                 type: "SHAREDSTORY_TYPE",
-                _id: ObjectID(req.body.story.storyID)
-            }, function(err, count) {
+                _id: new ObjectId(req.body.story.storyID)
+            }), function(err, count) {
                 if (err) {
                     return next(err);
                 } else if (count > 0) {
@@ -52,11 +53,11 @@ router.post('/', authHelper.checkAuth, function(req, res, next) {
                                                  req.body.story,
                                                  comment);
                 // insert shared story
-                req.db.collection.insertOne(storyDoc, function(err, result) {
+                runQuery(() => req.db.collection.insertOne(storyDoc), function(err, result) {
                     if (err) {
                         return next(err);
                     }
-                    res.status(201).json(result.ops[0]);
+                    res.status(201).json({ ...storyDoc, _id: result.insertedId });
                 })
             });
         })
@@ -68,9 +69,9 @@ router.post('/', authHelper.checkAuth, function(req, res, next) {
  * Get all shared news stories
  */
 router.get('/', authHelper.checkAuth, function(req, res, next) {
-    req.db.collection.find({
+    runQuery(() => req.db.collection.find({
         type: "SHAREDSTORY_TYPE",
-    }).toArray(function(err, docs) {
+    }).toArray(), function(err, docs) {
         if (err) {
             return next(err);
         }
@@ -89,12 +90,10 @@ router.delete('/:sid', authHelper.checkAuth, function(req, res, next) {
         // preliminary authentication, for development purpose
         return next(new Error("Only admin can delete comments right now"));
     }
-    req.db.collection.findOneAndDelete({
+    runQuery(() => req.db.collection.findOneAndDelete({
         type: "SHAREDSTORY_TYPE",
-        _id: ObjectID(req.params.sid)
-    }, {
-        returnOriginal: true
-    }, function(err, result) {
+        _id: new ObjectId(req.params.sid)
+    }, { includeResultMetadata: true }), function(err, result) {
         if (err) {
             console.log("[ERROR] Failed to delete shared story %d", req.params.sid);
             console.log("[ERROR] -- error:", err);
@@ -121,10 +120,10 @@ router.post('/:sid/comments', authHelper.checkAuth, function(req, res, next) {
         // check comment count
         // [DANGER] this method is not race-condition safe, but MongoDB
         // free tier doesn't support $where clause
-        req.db.collection.findOne({
+        runQuery(() => req.db.collection.findOne({
             type: "SHAREDSTORY_TYPE",
-            _id: ObjectID(req.params.sid)
-        }, function(err, doc) {
+            _id: new ObjectId(req.params.sid)
+        }), function(err, doc) {
             if (err) {
                 return next(err);
             } else if (!doc) {
@@ -136,16 +135,17 @@ router.post('/:sid/comments', authHelper.checkAuth, function(req, res, next) {
             var comment = createComment(req.auth.displayName,
                                     req.auth.userId,
                                     req.body.comment);
-            req.db.collection.findOneAndUpdate({
+            runQuery(() => req.db.collection.findOneAndUpdate({
                 type: "SHAREDSTORY_TYPE",
-                _id: ObjectID(req.params.sid)
+                _id: new ObjectId(req.params.sid)
             }, {
                 $push: {
                     comments: comment
                 }
             }, {
-                returnOriginal: false
-            }, function(err, result) {
+                includeResultMetadata: true,
+                returnDocument: 'after'
+            }), function(err, result) {
                 if (err) {
                     console.log("[ERROR] Failed to post a comment to story:", req.params.sid);
                     console.log("[ERROR] -- error:", err);
@@ -166,7 +166,7 @@ router.post('/:sid/comments', authHelper.checkAuth, function(req, res, next) {
 // return a new shared story
 function createSharedStory(storyID, newsStory, shareComment) {
     return {
-        _id: ObjectID(storyID),
+        _id: new ObjectId(storyID),
         type: "SHAREDSTORY_TYPE",
         story: newsStory,
         comments: [ shareComment ]

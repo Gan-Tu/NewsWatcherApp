@@ -74,7 +74,7 @@
     "loadtest": "^3.0.7",
     "mini-css-extract-plugin": "0.5.0",
     "mocha": "^6.1.4",
-    "mongodb": "^3.2.7",
+    "mongodb": "^7.8.0",
     "morgan": "^1.12.1",
     "node-fetch": "^2.7.0",
     "optimize-css-assets-webpack-plugin": "5.0.1",
@@ -185,5 +185,8 @@
     "shell-quote": "^1.8.4",
     "form-data@2": "^2.5.6",
     "form-data@3": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

@@ -1,3 +1,4 @@
+const runQuery = require('../runQuery');
 /** A node module for user profile management. */
 
 var express = require('express');
@@ -6,7 +7,7 @@ var async = require('async');
 var joi = require('joi'); // data validation
 var authHelper = require('./authHelper');
 var schema = require('./schema');
-var ObjectID = require('mongodb').ObjectID;
+const { ObjectId } = require('mongodb');
 
 var router = express.Router();
 
@@ -24,10 +25,10 @@ router.post('/', function(req, res, next) {
             return next(err);
         }
         // check for duplication
-        req.db.collection.findOne({
+        runQuery(() => req.db.collection.findOne({
             type: "USER_TYPE",
             email: req.body.email
-        }, function callback(err, user) {
+        }), function callback(err, user) {
             if (err) {
                 return next(err);
             } else if (user) {
@@ -42,11 +43,11 @@ router.post('/', function(req, res, next) {
                 var userDoc = createUserDocument(req.body.displayName,
                                                  req.body.email,
                                                  passwordHash);
-                req.db.collection.insertOne(userDoc, function(err, result) {
+                runQuery(() => req.db.collection.insertOne(userDoc), function(err, result) {
                     if (err) {
                         return next(err);
                     }
-                    var insertedDoc = result.ops[0];
+                    var insertedDoc = { ...userDoc, _id: result.insertedId };
                     // get initial matching stories using forked child process
                     req.node2.send({
                         command: "REFRESH_STORIES",
@@ -71,10 +72,10 @@ router.delete('/:id', authHelper.checkAuth, function(req, res, next) {
     }
     // MongoDB should queue this up and retry if there is a conflict
     // This actually requires a write lock on their part.
-    req.db.collection.findOneAndDelete({
+    runQuery(() => req.db.collection.findOneAndDelete({
         type: "USER_TYPE",
-        _id: ObjectID(req.auth.userId)
-    }, function callback(err, result) {
+        _id: new ObjectId(req.auth.userId)
+    }, { includeResultMetadata: true }), function callback(err, result) {
         if (err) {
             console.log("[ERROR] Failed to delete user id:", req.params.id);
             console.log("[ERROR] -- error:", err);
@@ -98,10 +99,10 @@ router.get('/:id', authHelper.checkAuth, function(req, res, next) {
     if (req.params.id !== req.auth.userId) {
         return next(new Error("Invalid request for account fetch"));
     }
-    req.db.collection.findOne({
+    runQuery(() => req.db.collection.findOne({
         type: "USER_TYPE",
-        _id: ObjectID(req.auth.userId)
-    }, function callback(err, user) {
+        _id: new ObjectId(req.auth.userId)
+    }), function callback(err, user) {
         if (err) {
             return next(err);
         } else if (!user) {
@@ -153,9 +154,9 @@ router.put('/:id', authHelper.checkAuth, function(req, res, next) {
                 return next(err);
             }
             req.body.newsFilters = cleanNewsFilters(req.body.newsFilters);
-            req.db.collection.findOneAndUpdate({
+            runQuery(() => req.db.collection.findOneAndUpdate({
                 type: 'USER_TYPE',
-                _id: ObjectID(req.auth.userId)
+                _id: new ObjectId(req.auth.userId)
             }, {
                 $set: {
                     settings: {
@@ -165,8 +166,9 @@ router.put('/:id', authHelper.checkAuth, function(req, res, next) {
                     newsFilters: req.body.newsFilters
                 }
             }, {
-                returnOriginal: false
-            }, function(err, result) {
+                includeResultMetadata: true,
+                returnDocument: 'after'
+            }), function(err, result) {
                 if (err) {
                     console.log("[ERROR] Failed to update user id:", req.params.id);
                     console.log("[ERROR] -- error:", err);
@@ -196,10 +198,10 @@ router.get('/:id/savedstories', authHelper.checkAuth, function(req, res, next) {
     if (req.params.id !== req.auth.userId) {
         return next(new Error("Invalid request for getting stories"));
     }
-    req.db.collection.findOne({
+    runQuery(() => req.db.collection.findOne({
         type: "USER_TYPE",
-        _id: ObjectID(req.auth.userId)
-    }, function callback(err, user) {
+        _id: new ObjectId(req.auth.userId)
+    }), function callback(err, user) {
         if (err) {
             return next(err);
         } else if (!user) {
@@ -229,10 +231,10 @@ router.post('/:id/savedstories', authHelper.checkAuth, function(req, res, next) 
         // Before we add a story, we have to ensure that
         // - story does not already exist
         // - the number of saved stories < MAX_FILTER_STORIES
-        req.db.collection.findOne({
+        runQuery(() => req.db.collection.findOne({
             type: 'USER_TYPE',
-            _id: ObjectID(req.auth.userId),
-        }, function(err, result) {
+            _id: new ObjectId(req.auth.userId),
+        }), function(err, result) {
             if (err) {
                 console.log("[ERROR] Failed to count stories in user id:", req.params.id);
                 console.log("[ERROR] -- error:", err);
@@ -243,16 +245,17 @@ router.post('/:id/savedstories', authHelper.checkAuth, function(req, res, next) 
                 return next(new Error("Saved stories reached maximum limit"));
             }
             // add story
-            req.db.collection.findOneAndUpdate({
+            runQuery(() => req.db.collection.findOneAndUpdate({
                 type: 'USER_TYPE',
-                _id: ObjectID(req.auth.userId),
+                _id: new ObjectId(req.auth.userId),
             }, {
                 $addToSet: {
                     savedStories: req.body
                 }
             }, {
-                returnOriginal: false
-            }, function(err, result) {
+                includeResultMetadata: true,
+                returnDocument: 'after'
+            }), function(err, result) {
                 if (err) {
                     console.log("[ERROR] Failed to save a story to user id:", req.params.id);
                     console.log("[ERROR] -- error:", err);
@@ -281,9 +284,9 @@ router.delete('/:id/savedstories/:sid', authHelper.checkAuth, function(req, res,
     if (req.params.id !== req.auth.userId) {
         return next(new Error("Invalid request for deleting stories"));
     }
-    req.db.collection.findOneAndUpdate({
+    runQuery(() => req.db.collection.findOneAndUpdate({
         type: 'USER_TYPE',
-        _id: ObjectID(req.auth.userId)
+        _id: new ObjectId(req.auth.userId)
     }, {
         $pull: {
             savedStories: {
@@ -291,8 +294,9 @@ router.delete('/:id/savedstories/:sid', authHelper.checkAuth, function(req, res,
             }
         }
     }, {
-        returnOriginal: false
-    }, function(err, result) {
+        includeResultMetadata: true,
+        returnDocument: 'after'
+    }), function(err, result) {
         if (err) {
             console.log("[ERROR] Failed to delete story %d from user id %d",
                         req.params.sid, req.params.id);

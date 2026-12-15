@@ -1,3 +1,4 @@
+const runQuery = require('../runQuery');
 /** Reset database for the News Watcher App. */
 
 
@@ -15,7 +16,7 @@ const COLLECTION_NAME = "newswatcher";
 var dbClient;
 
 // connect to database
-MongoClient.connect(process.env.MONGODB_CONNECT_URL, function(err, client) {
+runQuery(() => MongoClient.connect(process.env.MONGODB_CONNECT_URL), function(err, client) {
     if (err) {
         console.log("[ERROR] Cannot connect to database");
         return;
@@ -23,13 +24,13 @@ MongoClient.connect(process.env.MONGODB_CONNECT_URL, function(err, client) {
     dbClient = client;
     var db = client.db(DATABASE_NAME);
     // drop any existing database
-    db.dropCollection(COLLECTION_NAME, function(err, ok) {
+    runQuery(() => db.dropCollection(COLLECTION_NAME), function(err, ok) {
         if (err || !ok) {
             console.log("[ERROR] Error encountered when dropping collection", err);
         }
         console.log("[INFO] Successfully dropped collection:", COLLECTION_NAME);
         // create collection
-        db.createCollection(COLLECTION_NAME, function(err, collection) {
+        runQuery(() => db.createCollection(COLLECTION_NAME), function(err, collection) {
             if (err || !collection) {
                 console.log("[ERROR] Failed to create collection %s", COLLECTION_NAME);
                 if (err) {
@@ -39,16 +40,15 @@ MongoClient.connect(process.env.MONGODB_CONNECT_URL, function(err, client) {
             }
             console.log("[INFO] Successfully created collection:", COLLECTION_NAME);
             // create index
-            collection.createIndex({
+            runQuery(() => collection.createIndex({
                 email: 1
             }, {
-                background : true,
                 partialFilterExpression: {
                     email: {
                         $exists: true
                     }
                 }
-            }, function(err, result) {
+            }), function(err, result) {
                 if (err || !result) {
                     console.log("[ERROR] Failed to create index");
                     if (err) {

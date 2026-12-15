@@ -1,9 +1,10 @@
+const runQuery = require('../runQuery');
 
 var https = require('https');
 var async = require('async');
 var assert = require('assert');
 var uuid = require('uuid/v5');
-var ObjectID = require('mongodb').ObjectID;
+const { ObjectId } = require('mongodb');
 
 // import environment secrets
 if (process.env.PRODUCTION !== 'production') {
@@ -34,8 +35,7 @@ var db = {}
 const MongoClient = require('mongodb').MongoClient;
 
 // connect to database
-MongoClient.connect(process.env.MONGODB_CONNECT_URL,
-                    function(err, client) {
+runQuery(() => MongoClient.connect(process.env.MONGODB_CONNECT_URL), function(err, client) {
     assert.equal(null, err);
     db.client = client;
     db.collection = client.db('newswatcherdb').collection('newswatcher');
@@ -132,15 +132,16 @@ function refreshStories(user, callback) {
     }
 
     // write update stories to database
-    db.collection.findOneAndUpdate({
-        _id: ObjectID(user._id)
+    runQuery(() => db.collection.findOneAndUpdate({
+        _id: new ObjectId(user._id)
     }, {
         $set: {
             "newsFilters": user.newsFilters
         }
     }, {
-        returnOriginal: false
-    }, function(err, result) {
+        includeResultMetadata: true,
+        returnDocument: 'after'
+    }), function(err, result) {
         if (err) {
             console.log("[ERROR] Forked worker failed to update news due to:", err)
         } else if (!result) {
@@ -226,15 +227,16 @@ function populateNews() {
             storyDocs = storyDocs.concat(globalNewsDoc.newsStories)
                                  .slice(0, MAX_GLOBAL_STORIES);
         }
-        db.collection.findOneAndUpdate({
+        runQuery(() => db.collection.findOneAndUpdate({
             type: "GLOBALSTORY_TYPE",
-        },{
+        }, {
             $set: {
                 newsStories: storyDocs
             }
         }, {
-            returnOriginal: false
-        }, function(err, result) {
+            includeResultMetadata: true,
+            returnDocument: 'after'
+        }), function(err, result) {
             if (err) {
                 console.log('[ERROR] Forked worker failed to update for global story document:', err);
             } else if (!result) {
@@ -259,7 +261,7 @@ function refreshStoriesForAllUsers() {
     console.log("[INFO] Forked worker starts updating stories of all Users");
     var done = false;
     async.doWhilst(function(callback) {
-        cursor.next(function(err, user) {
+        runQuery(() => cursor.next(), function(err, user) {
             if (err) {
                 return callback(err);
             } else if (user) {
@@ -284,9 +286,9 @@ function refreshStoriesForAllUsers() {
 // delete shared news periodically
 function deleteOldSharedNews() {
     console.log("[INFO] Forked worker starts fetching all shared stories");
-    db.collection.find({
+    runQuery(() => db.collection.find({
         type: "SHAREDSTORY_TYPE"
-    }).toArray(function(err, stories) {
+    }).toArray(), function(err, stories) {
         if (err) {
             console.log("[ERROR] Forked worker encountered error:", err);
             return;
@@ -295,10 +297,10 @@ function deleteOldSharedNews() {
         console.log("[INFO] Forked worker starts deleting old shared stories");
         async.eachSeries(stories, function(story, callback) {
             if (sharedStoryHasExpired(story)) {
-                db.collection.findOneAndDelete({
+                runQuery(() => db.collection.findOneAndDelete({
                     type: "SHAREDSTORY_TYPE",
-                    _id: ObjectID(story._id)
-                }, function(err, result) {
+                    _id: new ObjectId(story._id)
+                }, { includeResultMetadata: true }), function(err, result) {
                     if (err) {
                         return callback(err);
                     } else if (!result) {
@@ -324,9 +326,9 @@ function deleteOldSharedNews() {
 
 function initGlobalDoc(callback) {
     if (!globalNewsDoc) {
-        db.collection.findOne({
+        runQuery(() => db.collection.findOne({
             type: "GLOBALSTORY_TYPE"
-        }, function(err, doc) {
+        }), function(err, doc) {
             if (err) {
                 console.log("[ERROR] Forked worker failed to fetch global story: ", err);
                 if (callback) {

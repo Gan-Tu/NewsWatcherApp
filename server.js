@@ -1,3 +1,4 @@
+const runQuery = require('./runQuery');
 /** Application Dependencies */
 
 // import core application dependencies.
@@ -127,8 +128,7 @@ var db = {};
 const MongoClient = require('mongodb').MongoClient;
 
 // connect to database
-MongoClient.connect(process.env.MONGODB_CONNECT_URL,
-                    function(err, client) {
+runQuery(() => MongoClient.connect(process.env.MONGODB_CONNECT_URL), function(err, client) {
     assert.equal(null, err);
     console.log("[INFO] Successfully connected to MongoDB database.");
     db.client = client;

@@ -1,3 +1,4 @@
+const runQuery = require('../runQuery');
 /** A node module for session login and logout. */
 
 var express = require('express');
@@ -22,10 +23,10 @@ router.post('/', function(req, res, next) {
             return next(new Error("Invalid request for login"));
         }
         // validate user information
-        req.db.collection.findOne({
+        runQuery(() => req.db.collection.findOne({
             type: "USER_TYPE",
             email: req.body.email
-        }, function callback(err, user) {
+        }), function callback(err, user) {
             if (err) {
                 return next(err);
             } else if (!user) {

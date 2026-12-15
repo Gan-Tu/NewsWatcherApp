@@ -1,3 +1,4 @@
+const runQuery = require('../runQuery');
 /** Seed database for the News Watcher App. */
 
 var faker = require('faker');
@@ -43,7 +44,7 @@ var db = {}
 const MongoClient = require('mongodb').MongoClient;
 
 // connect to database
-MongoClient.connect(process.env.MONGODB_CONNECT_URL, function(err, client) {
+runQuery(() => MongoClient.connect(process.env.MONGODB_CONNECT_URL), function(err, client) {
     assert.equal(null, err);
     db.client = client;
     db.collection = client.db('newswatcherdb').collection('newswatcher');
@@ -78,16 +79,16 @@ function interrupt_cleanup(err) {
 /** Seed Global story document */
 function seed_global_doc(callback) {
     console.log("[INFO] Generating the global story document.");
-    db.collection.findOne({
+    runQuery(() => db.collection.findOne({
         type: "GLOBALSTORY_TYPE"
-    }, function(err, result) {
+    }), function(err, result) {
         if (err) {
             console.log('[INFO] Failed to check for global story document.');
         } else if (!result) {
-            db.collection.insertOne({
+            runQuery(() => db.collection.insertOne({
                 type: "GLOBALSTORY_TYPE",
                 newsStories: []
-            }, function(err) {
+            }), function(err) {
                 if (err) {
                     console.log('[INFO] Failed to create global story document.');
                 } else {
@@ -114,13 +115,13 @@ function seed_example_global_stories(callback) {
         stories.push(fakeStory());
     }
     console.log("[INFO] Writing all fake global stories to MongoDB.");
-    db.collection.findOneAndUpdate({
+    runQuery(() => db.collection.findOneAndUpdate({
         type: "GLOBALSTORY_TYPE"
     }, {
         $set: {
             newsStories: stories
         }
-    }, function(err) {
+    }, { includeResultMetadata: true }), function(err) {
         if (err) {
             console.log("[ERROR] Failed to write fake global stories:", err);
         } else {
@@ -151,7 +152,7 @@ function seed_example_users(callback) {
         users.push(fakeUserDocument());
     }
     console.log("[INFO] Writing all fake user profiles to MongoDB.");
-    db.collection.insertMany(users, function(err) {
+    runQuery(() => db.collection.insertMany(users), function(err) {
         if (err) {
             console.log("[ERROR] Failed to seed fake user profiles:", err);
         } else {
