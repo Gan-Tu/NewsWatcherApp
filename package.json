@@ -61,7 +61,7 @@
     "fs-extra": "7.0.1",
     "helmet": "^3.18.0",
     "helmet-csp": "^2.7.1",
-    "html-webpack-plugin": "4.0.0-beta.5",
+    "html-webpack-plugin": "^4.5.2",
     "identity-obj-proxy": "3.0.0",
     "immutability-helper": "^2.7.0",
     "is-wsl": "^1.1.0",
@@ -184,7 +184,25 @@
     "loader-utils@1": "^1.4.2",
     "shell-quote": "^1.8.4",
     "form-data@2": "^2.5.6",
-    "form-data@3": "^3.0.5"
+    "form-data@3": "^3.0.5",
+    "semver@5": "^5.7.2",
+    "mocha": {
+      "js-yaml": "^3.15.2",
+      "minimatch": "^3.1.4"
+    },
+    "recursive-readdir": {
+      "minimatch": "^3.1.4"
+    },
+    "external-editor": {
+      "tmp": "^0.2.6"
+    },
+    "flat-cache": {
+      "flatted": "^3.4.2"
+    },
+    "react-dev-utils": {
+      "browserslist": "^4.28.7"
+    },
+    "serialize-javascript": "^7.0.3"
   },
   "engines": {
     "node": ">=22.12.0"
